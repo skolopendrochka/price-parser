@@ -1,8 +1,10 @@
 package com.example.price_parser.service;
 
+import com.example.price_parser.metrics.ParserMetrics;
 import com.example.price_parser.model.Product;
 import com.example.price_parser.parser.PriceParser;
 import com.example.price_parser.repository.ProductRepository;
+import io.micrometer.core.instrument.Timer;  // ВАЖНЫЙ ИМПОРТ
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -22,49 +24,55 @@ public class PriceParserService {
     private final ProductRepository productRepository;
     private final ExecutorService customFixedThreadPool;
     private final ForkJoinPool customForkJoinPool;
+    private final ParserMetrics metrics;
 
-    // Конструктор
     public PriceParserService(ProductRepository productRepository,
                               ExecutorService customFixedThreadPool,
-                              ForkJoinPool customForkJoinPool) {
+                              ForkJoinPool customForkJoinPool,
+                              ParserMetrics metrics) {
         this.productRepository = productRepository;
         this.customFixedThreadPool = customFixedThreadPool;
         this.customForkJoinPool = customForkJoinPool;
+        this.metrics = metrics;
     }
 
-    // Потокобезопасные структуры данных
     private final ConcurrentHashMap<String, Product> processingCache = new ConcurrentHashMap<>();
     private final CopyOnWriteArrayList<String> processedUrls = new CopyOnWriteArrayList<>();
 
-    /**
-     * Метод для парсинга списка URL с использованием ExecutorService
-     */
     public List<Product> parseUrls(List<String> urls) {
         log.info("Начало парсинга {} URL", urls.size());
+
+        metrics.incrementTotalUrls(urls.size());
 
         List<Future<Product>> futures = new ArrayList<>();
         List<Product> results = new CopyOnWriteArrayList<>();
 
-        // Отправляем задачи на выполнение в пул потоков
         for (String url : urls) {
             if (!processedUrls.contains(url)) {
-                // ВАЖНО: создаем PriceParser с URL
                 Future<Product> future = customFixedThreadPool.submit(new PriceParser(url));
                 futures.add(future);
                 processedUrls.add(url);
             }
         }
 
-        // Собираем результаты
         for (Future<Product> future : futures) {
             try {
+                Timer.Sample sample = metrics.startTimer();
                 Product product = future.get(30, TimeUnit.SECONDS);
+                metrics.stopTimer(sample);
+                metrics.incrementSuccess();
+
                 results.add(product);
                 processingCache.put(product.getUrl(), product);
                 productRepository.save(product);
+
+                log.info("Успешно спарсили: {}", product.getTitle());
+
             } catch (TimeoutException e) {
+                metrics.incrementError();
                 log.error("Таймаут при парсинге");
             } catch (Exception e) {
+                metrics.incrementError();
                 log.error("Ошибка при получении результата парсинга", e);
             }
         }
@@ -73,9 +81,6 @@ public class PriceParserService {
         return results;
     }
 
-    /**
-     * Метод для фильтрации и сортировки с использованием Parallel Stream
-     */
     public List<Product> filterAndSortProducts(String keyword, Double minPrice, Double maxPrice, String sortBy) {
         log.info("Фильтрация и сортировка продуктов");
 
@@ -99,14 +104,10 @@ public class PriceParserService {
         ).join();
     }
 
-    /**
-     * Запуск по расписанию - парсинг каждые 10 минут
-     */
-    @Scheduled(fixedDelay = 600000) // 10 минут
+    @Scheduled(fixedDelay = 600000)
     public void scheduledParsing() {
         log.info("Запуск scheduled парсинга в {}", LocalDateTime.now());
 
-        // Здесь можно добавить URL для регулярного парсинга
         List<String> defaultUrls = List.of(
                 "https://example.com/product1",
                 "https://example.com/product2"
@@ -115,9 +116,6 @@ public class PriceParserService {
         parseUrls(defaultUrls);
     }
 
-    /**
-     * Получение статистики
-     */
     public String getStatistics() {
         long totalProducts = productRepository.count();
         double avgPrice = productRepository.findAll()

@@ -1,4 +1,4 @@
-package com.example.price_parser.parser;
+package com.example.price_parser.parser;  // ВАЖНО: .parser, а не .metrics!
 
 import com.example.price_parser.model.Product;
 import org.jsoup.Jsoup;

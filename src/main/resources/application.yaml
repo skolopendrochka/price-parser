@@ -24,7 +24,31 @@ spring:
 server:
   port: 8080
 
+# ====================
+# ACTUATOR & METRICS (ДЛЯ ЗАДАНИЯ)
+# ====================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,threaddump
+  endpoint:
+    health:
+      show-details: always
+    prometheus:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+# ====================
+# ЛОГИРОВАНИЕ
+# ====================
 logging:
   level:
     com.example.priceparser: DEBUG
     org.springframework: INFO
+    com.example.price_parser: INFO      # ДОБАВЬТЕ ЭТУ СТРОЧКУ
+    io.micrometer: INFO                 # ДОБАВЬТЕ ЭТУ СТРОЧКУ
+    org.springframework.boot.actuate: INFO  # ДОБАВЬТЕ ЭТУ СТРОЧКУ

@@ -14,6 +14,7 @@ public class ParserController {
 
     private final PriceParserService parserService;
 
+    // ЯВНЫЙ КОНСТРУКТОР (заменяет @RequiredArgsConstructor)
     public ParserController(PriceParserService parserService) {
         this.parserService = parserService;
     }
@@ -55,5 +56,31 @@ public class ParserController {
     @GetMapping("/answer")
     public ResponseEntity<String> getAnswer() {
         return ResponseEntity.ok("Парсер цен работает! Используйте /api/parse для запуска парсинга");
+    }
+
+    // ====================
+    // НОВЫЕ МЕТОДЫ ДЛЯ ТЕСТИРОВАНИЯ МЕТРИК
+    // ====================
+
+    /**
+     * Тестовый эндпоинт для проверки метрик
+     */
+    @GetMapping("/test-metrics")
+    public ResponseEntity<String> testMetrics() {
+        parserService.parseUrls(List.of(
+                "https://example.com/test1",
+                "https://example.com/test2",
+                "https://example.com/test3"
+        ));
+        return ResponseEntity.ok("Тестовый парсинг запущен! Проверьте метрики: http://localhost:8080/actuator/prometheus");
+    }
+
+    /**
+     * Быстрый тест парсинга (без тела запроса)
+     */
+    @GetMapping("/quick-test")
+    public ResponseEntity<String> quickTest() {
+        parserService.parseUrls(List.of("https://example.com/quick"));
+        return ResponseEntity.ok("Быстрый тест выполнен! Проверьте метрики.");
     }
 }
